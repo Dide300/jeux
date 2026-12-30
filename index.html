@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jeu de questions</title>
+<style>
+  :root { --fond: #1f4e5f; --encre: #14232b; --papier: #fff; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; min-height: 100vh; background: var(--fond); color: var(--encre);
+         font: 18px/1.45 "Segoe UI", system-ui, sans-serif; transition: background .4s; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+  header { display: flex; justify-content: space-between; align-items: center; color: #fff; gap: 12px; margin-bottom: 16px; }
+  h1 { font-size: 1.3rem; margin: 0; }
+  .carte { background: var(--papier); border-radius: 14px; padding: 28px; }
+  h2 { font-size: clamp(1.5rem, 4.5vw, 2.1rem); line-height: 1.25; margin: 6px 0 20px; text-wrap: balance; }
+  h3 { font-size: 1rem; margin: 24px 0 8px; }
+  button { font: inherit; font-weight: 600; min-height: 48px; padding: 10px 20px; border-radius: 10px;
+           border: 2px solid var(--encre); background: #fff; color: var(--encre); cursor: pointer; }
+  button.principal { background: var(--encre); color: #fff; }
+  button[aria-pressed="true"] { background: #1c7c43; border-color: #1c7c43; color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  :focus-visible { outline: 3px solid #f2a900; outline-offset: 2px; }
+  header button { background: transparent; color: #fff; border-color: #fff; min-height: 44px; padding: 6px 14px; }
+  .rang { display: flex; flex-wrap: wrap; gap: 10px; }
+  .joueur { display: flex; gap: 8px; margin-bottom: 8px; }
+  input[type=text] { font: inherit; flex: 1; min-width: 0; padding: 10px 12px; border: 2px solid #8a979d; border-radius: 10px; }
+  label.theme { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+  input[type=checkbox] { width: 22px; height: 22px; }
+  ul { list-style: none; margin: 0 0 20px; padding: 0; }
+  .choix li { padding: 10px 14px; background: #eef2f3; border-radius: 8px; margin-bottom: 8px; }
+  .reponse { border-top: 2px solid #d5dcdf; margin-top: 24px; padding-top: 20px; }
+  .reponse strong { font-size: 1.6rem; display: block; }
+  .scores { display: flex; flex-wrap: wrap; gap: 6px 22px; color: #fff; margin: 18px 4px 0; font-weight: 600; }
+  .final li { display: flex; justify-content: space-between; font-size: 1.3rem; padding: 10px 0; border-bottom: 1px solid #d5dcdf; }
+  .erreur { color: #a3201a; font-weight: 600; }
+  @media (prefers-reduced-motion: reduce) { body { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Jeu de questions</h1>
+    <button id="voix" type="button"></button>
+  </header>
+
+  <section id="accueil" class="carte">
+    <h2>Qui joue ?</h2>
+    <div id="joueurs"></div>
+    <button id="ajouter" type="button">Ajouter un joueur</button>
+    <h3>Thèmes</h3>
+    <div id="themes"></div>
+    <p id="erreur" class="erreur" role="alert"></p>
+    <button id="lancer" class="principal" type="button">Lancer la partie</button>
+  </section>
+
+  <section id="jeu" hidden>
+    <div class="carte">
+      <div id="entete"></div>
+      <h2 id="question" tabindex="-1"></h2>
+      <ul id="choix" class="choix"></ul>
+      <p id="texteIndice" hidden></p>
+      <div id="actions" class="rang">
+        <button id="voir" class="principal" type="button">Voir la réponse</button>
+        <button id="indice" type="button">Indice</button>
+        <button id="relire" type="button">Relire la question</button>
+      </div>
+      <div id="reponse" class="reponse" hidden>
+        <strong id="bonne"></strong>
+        <p id="info"></p>
+        <h3>Qui a trouvé ?</h3>
+        <div id="gagnants" class="rang"></div>
+        <p><button id="suivante" class="principal" type="button"></button></p>
+      </div>
+    </div>
+    <div id="scores" class="scores"></div>
+  </section>
+
+  <section id="fin" class="carte" hidden>
+    <h2 id="vainqueur" tabindex="-1"></h2>
+    <ul id="classement" class="final"></ul>
+    <button id="rejouer" class="principal" type="button">Rejouer</button>
+  </section>
+</main>
+
+<script>
+// ---------- À MODIFIER LIBREMENT ----------
+const NB_QUESTIONS = 10;
+const JOUEURS = ["Léo", "Sarah", "Thomas"];
+// q = question, r = réponse, i = indice, a = anecdote (facultatif), c = choix (facultatif)
+const THEMES = {
+  "Cinéma des années 90": { couleur: "#8c2f39", questions: [
+    { q: "Qui a réalisé Titanic, sorti en 1997 ?", r: "James Cameron", i: "Il a aussi réalisé Terminator.", a: "Le film a remporté 11 Oscars." },
+    { q: "Dans Jurassic Park, dans quelle matière est conservé le moustique ?", r: "L'ambre", i: "C'est une résine fossile." },
+    { q: "Dans Matrix, quelle pilule Neo choisit-il ?", r: "La rouge", c: ["La rouge", "La bleue"], i: "C'est celle qui montre la vérité." },
+    { q: "Quel acteur joue Forrest Gump ?", r: "Tom Hanks", i: "Il prête aussi sa voix à Woody dans Toy Story, en version originale." },
+    { q: "Vrai ou faux : Toy Story est le premier long métrage entièrement en images de synthèse.", r: "Vrai", i: "Il est sorti en 1995." },
+    { q: "Comment s'appelle le père de Simba dans Le Roi lion ?", r: "Mufasa", i: "Son nom commence par un M." },
+    { q: "Dans Maman, j'ai raté l'avion, où part la famille sans Kevin ?", r: "Paris", c: ["Londres", "Paris", "Rome"], i: "On y parle français." },
+    { q: "Quel acteur conduit un taxi volant dans Le Cinquième Élément ?", r: "Bruce Willis", i: "C'est aussi le héros de Piège de cristal." },
+    { q: "Quel trio comique est à l'origine de La Cité de la peur ?", r: "Les Nuls", i: "Alain Chabat en fait partie." },
+    { q: "Qui a réalisé Pulp Fiction ?", r: "Quentin Tarantino", i: "Il a aussi réalisé Kill Bill.", a: "Le film a reçu la Palme d'or à Cannes en 1994." }
+  ]},
+  "Culture générale": { couleur: "#1f4e5f", questions: [
+    { q: "Quelle est la capitale de l'Australie ?", r: "Canberra", i: "Ce n'est ni Sydney, ni Melbourne." },
+    { q: "Combien d'os compte le squelette d'un adulte ?", r: "206", c: ["106", "206", "306"], i: "C'est plus de 200, mais moins de 300.", a: "Un bébé en a davantage : certains se soudent en grandissant." },
+    { q: "Quelle est la plus grande planète du système solaire ?", r: "Jupiter", i: "Elle porte le nom du roi des dieux romains." },
+    { q: "Qui a peint La Joconde ?", r: "Léonard de Vinci", i: "Il dessinait aussi des machines volantes." },
+    { q: "Vrai ou faux : on voit la Grande Muraille de Chine à l'œil nu depuis la Lune.", r: "Faux", i: "Pense à la largeur du mur.", a: "Elle est bien trop étroite pour être vue de si loin." },
+    { q: "Quel fleuve traverse Liège ?", r: "La Meuse", c: ["L'Escaut", "La Meuse", "Le Rhin"], i: "Il passe aussi par Namur." },
+    { q: "Quel est le symbole chimique de l'or ?", r: "Au", i: "Il vient du latin aurum." },
+    { q: "En quelle année est tombé le mur de Berlin ?", r: "1989", i: "C'était à la fin des années 80." },
+    { q: "Au volley-ball, combien de joueurs par équipe sont sur le terrain ?", r: "6", i: "Un de plus qu'au basket." },
+    { q: "Quel Belge a inventé le saxophone ?", r: "Adolphe Sax", i: "L'instrument porte son nom.", a: "Il est né à Dinant." }
+  ]},
+  "Jeux vidéo": { couleur: "#4b3a8c", questions: [
+    { q: "Comment s'appelle le frère de Mario ?", r: "Luigi", i: "Il est habillé en vert." },
+    { q: "Combien de fantômes poursuivent Pac-Man dans le jeu d'origine ?", r: "4", i: "Il y en a un par couleur.", a: "Ils s'appellent Blinky, Pinky, Inky et Clyde." },
+    { q: "Comment s'appelle le héros de The Legend of Zelda ?", r: "Link", i: "Non, ce n'est pas Zelda !" },
+    { q: "Dans quel pays Tetris a-t-il été créé ?", r: "L'URSS", c: ["Le Japon", "L'URSS", "Les États-Unis"], i: "Ce pays n'existe plus." },
+    { q: "Dans Minecraft, quelle créature verte explose près des joueurs ?", r: "Le Creeper", i: "On l'entend siffler juste avant." },
+    { q: "Quel animal est Sonic ?", r: "Un hérisson", i: "Il a des piquants." },
+    { q: "Vrai ou faux : Pikachu est le numéro 1 du Pokédex.", r: "Faux", i: "Pense aux Pokémon de départ.", a: "C'est Bulbizarre. Pikachu est le numéro 25." },
+    { q: "Quelle marque fabrique la PlayStation ?", r: "Sony", c: ["Nintendo", "Sega", "Sony"], i: "Elle fabrique aussi des téléviseurs." },
+    { q: "Dans quelle série de jeux incarne-t-on Lara Croft ?", r: "Tomb Raider", i: "Elle explore des tombeaux." },
+    { q: "Dans Among Us, comment appelle-t-on le traître ?", r: "L'imposteur", i: "Il se fait passer pour un autre." }
+  ]},
+  "Insolite": { couleur: "#2f6b3c", questions: [
+    { q: "Combien de cœurs possède une pieuvre ?", r: "3", c: ["1", "3", "8"], i: "Moins que de bras." },
+    { q: "Vrai ou faux : en botanique, la banane est une baie.", r: "Vrai", i: "La botanique est pleine de surprises.", a: "La fraise, elle, n'en est pas une." },
+    { q: "De quelle couleur sont les boîtes noires des avions ?", r: "Orange", c: ["Noires", "Orange", "Jaunes"], i: "Il faut pouvoir les repérer facilement." },
+    { q: "Quel animal fait des crottes en forme de cube ?", r: "Le wombat", i: "Il vit en Australie." },
+    { q: "Vrai ou faux : sur Vénus, un jour dure plus longtemps qu'une année.", r: "Vrai", i: "Vénus tourne très lentement sur elle-même.", a: "Elle met environ 243 jours terrestres à tourner sur elle-même, et 225 à faire le tour du Soleil." },
+    { q: "Quel animal imaginaire est l'emblème de l'Écosse ?", r: "La licorne", i: "Il a une corne." },
+    { q: "Vrai ou faux : l'autruche met la tête dans le sable quand elle a peur.", r: "Faux", i: "Elle court très vite…" },
+    { q: "Quel est le seul mammifère capable de voler en battant des ailes ?", r: "La chauve-souris", i: "Elle sort la nuit." },
+    { q: "De quelle couleur est la peau de l'ours polaire, sous ses poils ?", r: "Noire", c: ["Blanche", "Rose", "Noire"], i: "Ce n'est pas la couleur de sa fourrure." },
+    { q: "Vrai ou faux : la tour Eiffel est un peu plus haute en été.", r: "Vrai", i: "Pense à l'effet de la chaleur sur le métal.", a: "Le fer se dilate : elle gagne quelques centimètres." }
+  ]}
+};
+// ------------------------------------------
+
+const $ = id => document.getElementById(id);
+const el = (balise, texte) => { const e = document.createElement(balise); if (texte) e.textContent = texte; return e; };
+const melange = t => { for (let i = t.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [t[i], t[j]] = [t[j], t[i]]; } return t; };
+
+let joueurs = [], partie = [], numero = 0, trouve = new Set();
+const voixPossible = "speechSynthesis" in window;
+let voix = voixPossible;
+
+function dire(texte) {
+  if (!voixPossible) return;
+  speechSynthesis.cancel();
+  if (!voix) return;
+  const u = new SpeechSynthesisUtterance(texte);
+  u.lang = "fr-FR";
+  const v = speechSynthesis.getVoices();
+  u.voice = v.find(x => /^fr[-_]BE/i.test(x.lang)) || v.find(x => /^fr/i.test(x.lang)) || null;
+  speechSynthesis.speak(u);
+}
+function majVoix() { $("voix").textContent = voix ? "Voix : oui" : "Voix : non"; $("voix").hidden = !voixPossible; $("relire").hidden = !voix; }
+$("voix").onclick = () => { voix = !voix; majVoix(); if (!voix) dire(""); };
+
+function ajouterJoueur(nom = "") {
+  const ligne = el("div"); ligne.className = "joueur";
+  const champ = el("input"); champ.type = "text"; champ.maxLength = 20; champ.value = nom; champ.setAttribute("aria-label", "Nom du joueur");
+  const retirer = el("button", "Retirer"); retirer.type = "button"; retirer.onclick = () => ligne.remove();
+  ligne.append(champ, retirer); $("joueurs").append(ligne);
+  return champ;
+}
+JOUEURS.forEach(n => ajouterJoueur(n));
+$("ajouter").onclick = () => ajouterJoueur().focus();
+for (const nom in THEMES) {
+  const l = el("label"); l.className = "theme";
+  const c = el("input"); c.type = "checkbox"; c.checked = true; c.value = nom;
+  l.append(c, nom); $("themes").append(l);
+}
+
+function montrer(id) { for (const s of ["accueil", "jeu", "fin"]) $(s).hidden = s !== id; }
+
+$("lancer").onclick = () => {
+  const noms = [...document.querySelectorAll("#joueurs input")].map(x => x.value.trim()).filter(Boolean);
+  const themes = [...document.querySelectorAll("#themes input:checked")].map(x => x.value);
+  $("erreur").textContent = !noms.length ? "Ajoute au moins un joueur." : !themes.length ? "Choisis au moins un thème." : "";
+  if ($("erreur").textContent) return;
+  joueurs = noms.map(nom => ({ nom, points: 0 }));
+  // Une question par thème à tour de rôle, dans un ordre au hasard
+  const piles = melange(themes).map(t => melange(THEMES[t].questions.map(q => ({ ...q, theme: t }))));
+  partie = [];
+  while (partie.length < NB_QUESTIONS && piles.some(p => p.length))
+    for (const p of piles) if (p.length && partie.length < NB_QUESTIONS) partie.push(p.pop());
+  numero = 0; montrer("jeu"); poser();
+};
+
+function lireQuestion() {
+  const q = partie[numero];
+  dire(q.theme + ". " + q.q + (q.c ? " " + q.c.join(", ou ") + " ?" : ""));
+}
+function poser() {
+  const q = partie[numero];
+  trouve = new Set();
+  document.body.style.setProperty("--fond", THEMES[q.theme].couleur);
+  $("entete").textContent = `Question ${numero + 1} sur ${partie.length} · ${q.theme}`;
+  $("question").textContent = q.q;
+  $("choix").replaceChildren(...(q.c || []).map(x => el("li", x)));
+  $("texteIndice").hidden = true; $("reponse").hidden = true; $("actions").hidden = false; $("indice").disabled = false;
+  majScores(); $("question").focus(); lireQuestion();
+}
+$("relire").onclick = lireQuestion;
+$("indice").onclick = () => {
+  const i = partie[numero].i;
+  $("texteIndice").textContent = "Indice : " + i; $("texteIndice").hidden = false; $("indice").disabled = true; dire(i);
+};
+$("voir").onclick = () => {
+  const q = partie[numero];
+  $("bonne").textContent = q.r; $("info").textContent = q.a || "";
+  $("gagnants").replaceChildren(...joueurs.map((j, n) => {
+    const b = el("button", j.nom); b.type = "button"; b.setAttribute("aria-pressed", "false");
+    b.onclick = () => {
+      if (trouve.delete(n)) j.points--; else { trouve.add(n); j.points++; }
+      b.setAttribute("aria-pressed", trouve.has(n)); majScores(); majSuite();
+    };
+    return b;
+  }));
+  $("actions").hidden = true; $("reponse").hidden = false; majSuite();
+  dire("La réponse était : " + q.r + ". " + (q.a || ""));
+};
+function majSuite() {
+  const suite = numero + 1 < partie.length ? "Question suivante" : "Voir le classement";
+  $("suivante").textContent = trouve.size ? suite : "Personne, " + suite.toLowerCase();
+}
+function majScores() { $("scores").replaceChildren(...joueurs.map(j => el("span", `${j.nom} : ${j.points}`))); }
+
+$("suivante").onclick = () => { if (++numero < partie.length) poser(); else finir(); };
+function finir() {
+  const tri = [...joueurs].sort((a, b) => b.points - a.points);
+  const max = tri[0].points, premiers = tri.filter(j => j.points === max).map(j => j.nom);
+  const liste = premiers.length > 1 ? premiers.slice(0, -1).join(", ") + " et " + premiers.at(-1) : premiers[0];
+  const texte = max === 0 ? "Personne n'a marqué. On refait une partie ?"
+    : premiers.length > 1 ? `Égalité entre ${liste} !` : `Bravo ${liste}, tu gagnes !`;
+  $("vainqueur").textContent = texte;
+  $("classement").replaceChildren(...tri.map(j => { const l = el("li"); l.append(el("span", j.nom), el("span", `${j.points} point${j.points > 1 ? "s" : ""}`)); return l; }));
+  montrer("fin"); $("vainqueur").focus(); dire(texte);
+}
+$("rejouer").onclick = () => { dire(""); montrer("accueil"); };
+if (voixPossible) speechSynthesis.getVoices();
+majVoix();
+</script>
+</body>
+</html>
